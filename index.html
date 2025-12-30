@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>WE Service</title>
+<style>
+*{box-sizing:border-box;font-family:Cairo,sans-serif;margin:0;padding:0}
+body{
+  min-height:100vh;
+  background:linear-gradient(135deg,#5a189a,#9d4edd);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+.container{
+  width:95%;
+  max-width:1200px;
+  background:rgba(255,255,255,.07);
+  padding:20px;
+  border-radius:15px;
+  animation:fadeIn 1s ease;
+}
+h1,h2{text-align:center;color:white;margin-bottom:15px;}
+.flex{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px;}
+input,select,textarea,button{
+  padding:10px;
+  border-radius:8px;
+  border:none;
+  outline:none;
+}
+input,select,textarea{flex:1}
+textarea{resize:none}
+button{
+  background:#7b2cbf;
+  color:white;
+  cursor:pointer;
+  transition:.3s;
+}
+button:hover{background:#9d4edd;transform:scale(1.05);}
+table{
+  width:100%;
+  border-collapse:collapse;
+  color:white;
+  margin-top:10px;
+}
+th,td{
+  border:1px solid #c77dff;
+  padding:8px;
+  text-align:center;
+}
+.actions button{margin:2px}
+@keyframes fadeIn{
+  from{opacity:0;transform:translateY(20px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@media(max-width:768px){
+  .flex{flex-direction:column}
+}
+</style>
+</head>
+<body>
+
+<div id="mainPage" class="container">
+<h2>متابعة الموظفين</h2>
+
+<!-- البحث -->
+<div class="flex">
+  <input type="text" id="searchInput" placeholder="اكتب اسم الموظف">
+  <button onclick="searchEmployee()">بحث</button>
+  <button onclick="resetTable()">إظهار الكل</button>
+</div>
+
+<!-- إضافة -->
+<div class="flex">
+  <input id="empName" placeholder="اسم الموظف">
+  <input id="empId" type="number" placeholder="رقم العامل">
+  <input id="empDate" type="date">
+  <select id="empStatus">
+    <option value="حاضر">حاضر</option>
+    <option value="غائب">غائب</option>
+  </select>
+  <input id="empRate" type="number" placeholder="التقييم">
+</div>
+
+<div class="flex">
+  <textarea id="empNote" placeholder="ملاحظات عن الموظف"></textarea>
+  <button onclick="saveEmployee()">تسجيل</button>
+</div>
+
+<!-- جدول الموظفين -->
+<table>
+<thead>
+<tr>
+  <th>الاسم</th>
+  <th>رقم العامل</th>
+  <th>التاريخ</th>
+  <th>الحالة</th>
+  <th>التقييم</th>
+  <th>ملاحظات</th>
+  <th>تحكم</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+
+<!-- جدول التقرير للبحث -->
+<h2 style="margin-top:30px;display:none" id="reportTitle">تقرير الموظف</h2>
+<table id="reportTable" style="display:none">
+<thead>
+<tr>
+  <th>الاسم</th>
+  <th>إجمالي أيام الحضور</th>
+  <th>إجمالي أيام الغياب</th>
+  <th>تواريخ الحضور</th>
+  <th>تواريخ الغياب</th>
+  <th>الملاحظات</th>
+</tr>
+</thead>
+<tbody id="reportBody"></tbody>
+</table>
+
+</div>
+
+<script>
+const empName = document.getElementById("empName");
+const empId = document.getElementById("empId");
+const empDate = document.getElementById("empDate");
+const empStatus = document.getElementById("empStatus");
+const empRate = document.getElementById("empRate");
+const empNote = document.getElementById("empNote");
+const tableBody = document.getElementById("tableBody");
+const searchInput = document.getElementById("searchInput");
+const reportTable = document.getElementById("reportTable");
+const reportBody = document.getElementById("reportBody");
+const reportTitle = document.getElementById("reportTitle");
+
+let employees = JSON.parse(localStorage.getItem("employees")) || [];
+let editIndex = null;
+
+/* حفظ سجل */
+function saveEmployee(){
+  if(!empName.value || !empId.value){alert("اكمل البيانات");return;}
+  const emp={name:empName.value,id:empId.value,date:empDate.value,status:empStatus.value,rate:empRate.value,note:empNote.value};
+  if(editIndex!==null){employees[editIndex]=emp;editIndex=null;}else{employees.push(emp);}
+  localStorage.setItem("employees",JSON.stringify(employees));
+  clearForm();
+  renderTable(employees);
+  resetReport();
+}
+
+/* عرض جدول الموظفين */
+function renderTable(list){
+  tableBody.innerHTML="";
+  list.forEach((e,i)=>{
+    tableBody.innerHTML+=`
+      <tr>
+        <td>${e.name}</td>
+        <td>${e.id}</td>
+        <td>${e.date}</td>
+        <td>${e.status}</td>
+        <td>${e.rate}</td>
+        <td>${e.note||""}</td>
+        <td class="actions">
+          <button onclick="editEmployee(${i})">✏️</button>
+          <button onclick="deleteEmployee(${i})">🗑</button>
+        </td>
+      </tr>`;
+  });
+}
+
+/* البحث المتقدم */
+function searchEmployee(){
+  const value = searchInput.value.trim().toLowerCase();
+  if(!value){alert("اكتب اسم الموظف"); return;}
+
+  // فلترة دقيقة
+  const records = employees.filter(e=>{
+    return e.name && e.name.trim().toLowerCase() === value;
+  });
+
+  if(!records.length){alert("لا يوجد بيانات"); return;}
+
+  // اخفاء جدول الموظفين الأساسي
+  renderTable([]);
+
+  // توليد التقرير فقط للموظف المطلوب
+  generateReport(records);
+}
+
+/* إعادة كل شيء */
+function resetTable(){
+  searchInput.value="";
+  renderTable(employees);
+  resetReport();
+}
+
+/* تعديل */
+function editEmployee(i){
+  const e=employees[i];
+  empName.value=e.name;empId.value=e.id;empDate.value=e.date;empStatus.value=e.status;
+  empRate.value=e.rate;empNote.value=e.note;editIndex=i;
+  resetReport();
+}
+
+/* حذف */
+function deleteEmployee(i){
+  if(confirm("حذف السجل؟")){
+    employees.splice(i,1);
+    localStorage.setItem("employees",JSON.stringify(employees));
+    renderTable(employees);
+    resetReport();
+  }
+}
+
+/* توليد التقرير للموظف */
+function generateReport(records){
+  reportTable.style.display="table";
+  reportTitle.style.display="block";
+  const present = records.filter(r=>r.status==="حاضر");
+  const absent = records.filter(r=>r.status==="غائب");
+  const datesPresent = present.map(p=>p.date).join(" , ") || "لا يوجد";
+  const datesAbsent = absent.map(a=>a.date).join(" , ") || "لا يوجد";
+  const notes = records.map(r=>r.note).filter(n=>n).join(" | ") || "لا يوجد";
+
+  reportBody.innerHTML=`
+    <tr>
+      <td>${records[0].name}</td>
+      <td>${present.length}</td>
+      <td>${absent.length}</td>
+      <td>${datesPresent}</td>
+      <td>${datesAbsent}</td>
+      <td>${notes}</td>
+    </tr>`;
+}
+
+/* مسح التقرير */
+function resetReport(){
+  reportTable.style.display="none";
+  reportTitle.style.display="none";
+  reportBody.innerHTML="";
+}
+
+/* مسح الفورم */
+function clearForm(){empName.value="";empId.value="";empDate.value="";empRate.value="";empNote.value="";}
+
+renderTable(employees);
+</script>
+
+</body>
+</html>
